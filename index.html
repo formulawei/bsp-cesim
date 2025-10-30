@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cesim Service｜互動式決策學習（最終發佈版）</title>
+  <!-- Tailwind CDN (applies utility classes used in the component) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: "Noto Sans TC", Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+  </style>
+</head>
+<body class="bg-[#faf7f5]">
+  <div id="root"></div>
+
+  <!-- React, ReactDOM, Babel -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- App Code -->
+  <script type="text/babel">
+    const BRAND = "管理學 - BSP"; // ← 自行更名
+    const LOGO_URL = ""; // ← 校徽/系徽 URL（留空顯示色塊）
+    const PRIMARY = "#990000"; // NTU Crimson
+    const ACCENT = "#FFCC00";  // NTU Gold
+
+    function CesimInteractive() {
+      const [openSection, setOpenSection] = React.useState("intro");
+      const [answers, setAnswers] = React.useState({});
+      const [submitted, setSubmitted] = React.useState(false);
+
+      const questions = React.useMemo(() => [
+        // （一）模擬平台與團隊合作（5題）
+        { id:"q1", theme:"模擬平台與團隊合作", type:"single",
+          question:"若某成員直接在『團隊決策區』覆寫後送出，是否能一鍵找回先前的團隊決策？",
+          options:["可以，系統會自動備份","不行，覆寫後無法還原"],
+          answer:"不行，覆寫後無法還原",
+          hint:"請優先在個人決策區試算，再複製到團隊決策區，避免不可逆覆寫。" },
+        { id:"q2", theme:"模擬平台與團隊合作", type:"truefalse",
+          question:"Practice round 的結果會影響正式回合的初始決策值。",
+          options:["是","否"], answer:"是",
+          hint:"練習回合結束後，系統會重置市場，但會將第一個正式回合的『初始決策』帶入。" },
+        { id:"q3", theme:"模擬平台與團隊合作", type:"order",
+          question:"請用拖放把流程排成正確順序。",
+          orderItems:["個人決策區輸入與試算","複製到團隊決策區","到期截止系統結算"],
+          answerOrder:["個人決策區輸入與試算","複製到團隊決策區","到期截止系統結算"],
+          hint:"以團隊內部截止日協調，最後由 CEO 確認送出。" },
+        { id:"q4", theme:"模擬平台與團隊合作", type:"single",
+          question:"團隊若出現意見分歧，下列哪個作法最能避免決策衝突？",
+          options:["直接請助教指定決策","先各自提交到團隊區，再比成績","設內部截止日、在論壇紀錄共識與備選方案、由當輪 CEO 綜整","每回合都用投票取代討論"],
+          answer:"設內部截止日、在論壇紀錄共識與備選方案、由當輪 CEO 綜整",
+          hint:"流程透明、紀錄完整、角色分工明確是關鍵。" },
+        { id:"q5", theme:"模擬平台與團隊合作", type:"single",
+          question:"CEO 角色的建議安排為何？",
+          options:["全程同一人，維持風格一致","每回合輪流，促進全員參與與整體掌握","由最會算財務的人固定擔任","每回合抽籤決定"],
+          answer:"每回合輪流，促進全員參與與整體掌握",
+          hint:"輪調可提升整體學習，並分散風險與負荷。" },
+
+        // （二）市場展望與銷售策略（5題）
+        { id:"q6", theme:"市場展望與銷售策略", type:"single",
+          question:"Advance sales（預售）相較於 walk-in（現場）通常對價格的敏感度如何？",
+          options:["較低","相近","較高"], answer:"較高",
+          hint:"預售市場通常對價格更敏感。" },
+        { id:"q7", theme:"市場展望與銷售策略", type:"blank",
+          question:"行銷費用同時影響 ______ 與 ______。",
+          answer:"本季銷售,預售/價格",
+          hint:"同時影響當季需求與未來兩季的預售與報價水準。" },
+        { id:"q8", theme:"市場展望與銷售策略", type:"single",
+          question:"以下何者『不屬於』需求的主要影響因素？",
+          options:["價格","行銷","設施狀況","員工素質","月相"],
+          answer:"月相",
+          hint:"需求由價格、行銷、品質（設施+人員）等所驅動。" },
+        { id:"q9", theme:"市場展望與銷售策略", type:"match",
+          question:"請將銷售時點對應到說明（下拉或拖放）。",
+          pairs:[
+            { left:"兩季前預售", right:"最早期的批量議價；與一季前互相影響" },
+            { left:"一季前預售", right:"受兩季前預售影響的中期議價" },
+            { left:"本季 walk-in", right:"即時房價；受品質與行銷影響較大" },
+          ],
+          hint:"三個銷售時點彼此關聯，會影響彼此的數量與價格。" },
+        { id:"q10", theme:"市場展望與銷售策略", type:"single",
+          question:"若想提高國際市場預售價格，最直接的配套是？",
+          options:["降低設施品質","增加行銷並維持人員/設施品質","只提高 walk-in 價格","減少房間供給到 0"],
+          answer:"增加行銷並維持人員/設施品質",
+          hint:"價格之外，品質與行銷共同塑造願付價值。" },
+
+        // （三）營運決策（6題）
+        { id:"q11", theme:"營運決策", type:"single",
+          question:"新增一組 5 間房，單回合可增加多少夜數容量？",
+          options:["180","360","720","900"], answer:"900",
+          hint:"每房 180 夜 × 5 間 = 900 夜。" },
+        { id:"q12", theme:"營運決策", type:"truefalse",
+          question:"設施狀況會隨時間自然下降，需要靠翻修維持品質。",
+          options:["是","否"], answer:"是",
+          hint:"設施有折舊與耗損，需要定期維護翻修。" },
+        { id:"q13", theme:"營運決策", type:"single",
+          question:"下列何者『不會直接』影響員工流動率？",
+          options:["薪資競爭力","訓練","公司績效/壓力","客戶需求高低"],
+          answer:"客戶需求高低",
+          hint:"流動率主要受薪資、訓練、壓力/績效等影響。" },
+        { id:"q14", theme:"營運決策", type:"single",
+          question:"面對短期需求暴增，較佳的彈性作法是？",
+          options:["立即擴建永久房間","先增加臨時人力與排班"],
+          answer:"先增加臨時人力與排班",
+          hint:"擴建有時滯；短期波動用臨時/彈性人力較有效率。" },
+        { id:"q15", theme:"營運決策", type:"multi",
+          question:"『品質等級』由哪些構面組成？（複選）",
+          options:["設施狀況","員工素質","房價","利率"],
+          answerMulti:["設施狀況","員工素質"],
+          hint:"品質 = 設施 + 人員。" },
+        { id:"q16", theme:"營運決策", type:"blank",
+          question:"訓練的邊際效果會隨員工 ______ 提升而遞減。",
+          answer:"能力/熟練度",
+          hint:"能力愈高，追加訓練的邊際效益愈低。" },
+
+        // （四）財務決策（4題）
+        { id:"q17", theme:"財務決策", type:"single",
+          question:"短期貸款利率通常高於長期貸款，原因較接近下列何者？",
+          options:["沒有原因，純隨機","短期資金溢價/風險溢酬"],
+          answer:"短期資金溢價/風險溢酬",
+          hint:"短期資金具流動性溢價，且附加風險溢酬。" },
+        { id:"q18", theme:"財務決策", type:"truefalse",
+          question:"給通路的信用天數（Credit term）會影響資產負債表中的應收帳款。",
+          options:["是","否"], answer:"是",
+          hint:"信用期越長，應收占用資金越多。" },
+        { id:"q19", theme:"財務決策", type:"match",
+          question:"請將財務指標與意義對應（下拉或拖放）。",
+          pairs:[
+            { left:"ROCE", right:"使用資本報酬率（營運效率與獲利）" },
+            { left:"P/E", right:"本益比（股價相對每股盈餘）" },
+            { left:"資產週轉率", right:"每單位資產帶來多少營收" },
+          ],
+          hint:"衡量獲利、估值與營運效率的基本指標。" },
+        { id:"q20", theme:"財務決策", type:"single",
+          question:"若 ROCE 很高但現金流量為負，下列何者最可能？",
+          options:["大量資本支出/擴張造成現金流出","沒有營收","損益與現金流必定同方向，不可能為負"],
+          answer:"大量資本支出/擴張造成現金流出",
+          hint:"盈餘不等於現金流；投資活動可能吃現金。" },
+
+        // （五）成果與數據解讀（5題）
+        { id:"q21", theme:"成果與數據解讀", type:"single",
+          question:"哪份報表能看到『人員流動率』與『能力』等？",
+          options:["Market report","Operations report","Income statement"],
+          answer:"Operations report",
+          hint:"營運報告匯整產能、占用率、人力與能力。" },
+        { id:"q22", theme:"成果與數據解讀", type:"single",
+          question:"折舊（Depreciation）主要呈現在何處？",
+          options:["收入表與資產負債表","現金流量表（營運）","僅在營運報告"],
+          answer:"收入表與資產負債表",
+          hint:"折舊影響損益與資產帳面價值，但非現金流。" },
+        { id:"q23", theme:"成果與數據解讀", type:"match",
+          question:"請將項目對應到報表（下拉或拖放）。",
+          pairs:[
+            { left:"行銷費用", right:"Income statement" },
+            { left:"維護/翻修", right:"Income statement 與 Operations 決策頁" },
+            { left:"股利", right:"現金流（融資活動）與資本變動" },
+            { left:"租金（國際）", right:"Income statement；亦影響 Balance sheet 負債往來" },
+          ],
+          hint:"不同費用分別影響損益、資產負債與現金流。" },
+        { id:"q24", theme:"成果與數據解讀", type:"multi",
+          question:"營收上升但淨利下滑，可能原因為？（複選）",
+          options:["行銷、維護或人事成本大幅上升","折舊增加（擴建後）","利息費用增加","稅率下降"],
+          answerMulti:["行銷、維護或人事成本大幅上升","折舊增加（擴建後）","利息費用增加"],
+          hint:"成本、折舊、利息都會侵蝕淨利。" },
+        { id:"q25", theme:"成果與數據解讀", type:"order",
+          question:"回合檢討的建議閱讀順序為何？（拖放排序）",
+          orderItems:["Market report","Income statement","Balance sheet","Cash flow statement"],
+          answerOrder:["Market report","Income statement","Balance sheet","Cash flow statement"],
+          hint:"先看市場表現，再看損益與結構，最後看現金。" },
+      ], []);
+
+      const score = React.useMemo(() => {
+        let s = 0;
+        questions.forEach((q) => {
+          const val = answers[q.id];
+          if (!val) return;
+          if (q.type === "single" || q.type === "truefalse") {
+            if (val === q.answer) s += 1;
+          } else if (q.type === "multi") {
+            const correct = new Set(q.answerMulti);
+            const picked = new Set((val || "").split("||").filter(Boolean));
+            if (picked.size === correct.size && [...picked].every((x) => correct.has(x))) s += 1;
+          } else if (q.type === "blank") {
+            const accept = q.answer.split(",").map((t) => t.trim());
+            const normalized = (val || "").replaceAll("，", ",").trim();
+            const parts = normalized.split(",").map((t) => t.trim());
+            if (parts.length === accept.length && parts.every((p, i) => p && accept[i].includes(p))) s += 1;
+          } else if (q.type === "order") {
+            if (val === q.answerOrder.join(" > ")) s += 1;
+          } else if (q.type === "match") {
+            try {
+              const obj = JSON.parse(val || "{}");
+              const ok = q.pairs.every((p) => obj[p.left] === p.right);
+              if (ok) s += 1;
+            } catch {}
+          }
+        });
+        return s;
+      }, [answers, questions]);
+
+      function setAnswer(id, value) { setAnswers((prev) => ({ ...prev, [id]: value })); }
+      function resetQuiz() { setAnswers({}); setSubmitted(false); }
+
+      return (
+        <div className="min-h-screen bg-[#faf7f5] text-slate-900">
+          <header className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b">
+            <div className="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
+              {LOGO_URL ? (
+                <img src={LOGO_URL} alt="logo" className="h-7 w-7 object-contain rounded" />
+              ) : (
+                <div className="h-7 w-7 rounded" style={{ backgroundColor: PRIMARY }} />
+              )}
+              <h1 className="text-xl md:text-2xl font-extrabold">
+                {BRAND}｜Cesim Service 模擬互動學習
+              </h1>
+              <nav className="ml-auto hidden md:flex gap-4 text-sm">
+                <a href="#intro" className="hover:opacity-80">首頁</a>
+                <a href="#team" className="hover:opacity-80">團隊合作</a>
+                <a href="#market" className="hover:opacity-80">市場與銷售</a>
+                <a href="#ops" className="hover:opacity-80">營運</a>
+                <a href="#fin" className="hover:opacity-80">財務</a>
+                <a href="#reports" className="hover:opacity-80">報表解讀</a>
+                <a href="#quiz" className="hover:opacity-80">互動測驗（25）</a>
+              </nav>
+            </div>
+          </header>
+
+          <section id="intro" className="max-w-6xl mx-auto px-4 py-8">
+            <div className="grid md:grid-cols-2 gap-6 items-center">
+              <div>
+                <h2 className="text-2xl md:text-3xl font-semibold mb-3">學習目標</h2>
+                <ul className="list-disc pl-6 space-y-1 text-sm md:text-base">
+                  <li>理解模擬平台介面與決策流程（個人區 → 團隊區 → 系統結算）。</li>
+                  <li>掌握市場展望、預售/現場定價、行銷與品質對需求的影響。</li>
+                  <li>做出設施擴建/翻修、人力彈性配置與訓練等營運決策。</li>
+                  <li>進行融資、股利與信用條件設定，平衡成長與財務風險。</li>
+                  <li>讀懂市場、營運、損益、資產負債與現金流報表，形成閉環優化。</li>
+                </ul>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <a href="#quiz" className="px-3 py-2 rounded-xl text-white text-sm hover:opacity-90" style={{ backgroundColor: PRIMARY }}>直接作答 25 題</a>
+                  <a href="#team" className="px-3 py-2 rounded-xl text-slate-900 text-sm hover:opacity-90 border" style={{ borderColor: PRIMARY }}>開始導覽</a>
+                </div>
+              </div>
+              <div className="p-6 rounded-2xl border" style={{ background: "linear-gradient(135deg, #fff6e0, #ffffff)" }}>
+                <div className="text-sm text-slate-700">
+                  <p className="font-medium mb-2">快速提示</p>
+                  <ul className="list-disc pl-6 space-y-1">
+                    <li>設定團隊內部截止日，避免最後一刻才送交。</li>
+                    <li>先在個人決策區試算，再複製到團隊決策區。</li>
+                    <li>用論壇保存共識與備選方案，以利回顧。</li>
+                    <li>每回合輪流 CEO，提升全員整體理解。</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div className="max-w-6xl mx-auto px-4 pb-8">
+            {[
+              { id:"team", title:"主題一｜模擬平台與團隊合作", bullets:[
+                "介面：Profile / Home / Forums / Schedule / Decision checklist。",
+                "決策區：個人區（試算）→ 團隊區（最終計算依此）。",
+                "最佳實務：內部截止日、論壇留跡、CEO 輪調、並行工作後整合。",
+              ]},
+              { id:"market", title:"主題二｜市場展望與銷售策略", bullets:[
+                "市場展望：需求預測、利率、稅率、折舊等參數。",
+                "銷售：兩季前預售 / 一季前預售 / 本季 walk-in，彼此互相影響。",
+                "需求驅動：價格、行銷、設施狀況、人員素質（= 品質等級）。",
+              ]},
+              { id:"ops", title:"主題三｜營運決策（設施與人力）", bullets:[
+                "設施：每房每回合 180 夜；擴建以 5 間為單位（=900 夜）。",
+                "翻修提升設施狀況；品質等級 = 設施狀況 + 人員素質。",
+                "人力：永久/臨時、薪資/訓練影響能力與流動率；短期波動以臨時人力應對。",
+              ]},
+              { id:"fin", title:"主題四｜財務決策（融資、股利、信用）", bullets:[
+                "長短期借款：長期依公司風險定價，短期含溢價。",
+                "股利：自保留盈餘支出，需衡量成長與股東回報。",
+                "信用條件：影響應收帳款與現金週轉。",
+              ]},
+              { id:"reports", title:"主題五｜成果與數據解讀（五大報表）", bullets:[
+                "Market report：房價、銷量、區域獲利等。",
+                "Operations report：產能/占用、人力能力/流動率、成本。",
+                "Income statement / Balance sheet / Cash flow：損益、結構、現金。",
+              ]},
+            ].map((sec) => (
+              <section id={sec.id} key={sec.id} className="mb-4">
+                <button onClick={() => setOpenSection(openSection === sec.id ? null : sec.id)}
+                        className="w-full flex items-center justify-between bg-white border rounded-2xl px-4 py-3 hover:shadow">
+                  <h3 className="text-lg md:text-xl font-semibold">{sec.title}</h3>
+                  <span className="text-slate-500 text-sm">{openSection === sec.id ? "收合 ▲" : "展開 ▼"}</span>
+                </button>
+                {openSection === sec.id && (
+                  <div className="bg-white border-l border-r border-b rounded-b-2xl px-4 py-4">
+                    <ul className="list-disc pl-6 space-y-2 text-sm md:text-base">
+                      {sec.bullets.map((b, i) => (<li key={i}>{b}</li>))}
+                    </ul>
+                  </div>
+                )}
+              </section>
+            ))}
+          </div>
+
+          <section id="quiz" className="max-w-6xl mx-auto px-4 pb-16">
+            <h2 className="text-2xl md:text-3xl font-semibold mb-4">互動測驗（25 題）</h2>
+            <p className="text-slate-700 mb-6 text-sm md:text-base">即時回饋：選項下方會顯示解釋。完成後可查看總分與主題盲點建議。</p>
+
+            <div className="grid md:grid-cols-2 gap-4">
+              {questions.map((q, idx) => (
+                <QuestionCard key={q.id} q={q} idx={idx} val={answers[q.id]} setAnswer={setAnswer} />
+              ))}
+            </div>
+
+            <div className="mt-8 bg-white border rounded-2xl p-4">
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="text-lg font-semibold">目前得分：{score} / {questions.length}</div>
+                <button onClick={() => setSubmitted(true)}
+                        className="px-3 py-2 rounded-xl text-slate-900 text-sm hover:opacity-90"
+                        style={{ backgroundColor: ACCENT }}>
+                  完成作答並產生盲點解析
+                </button>
+                <button onClick={resetQuiz}
+                        className="px-3 py-2 rounded-xl text-slate-900 text-sm hover:bg-slate-100 border"
+                        style={{ borderColor: PRIMARY }}>
+                  重置作答
+                </button>
+              </div>
+              {submitted && (<BlindSpotReport questions={questions} answers={answers} />)}
+            </div>
+          </section>
+
+          <footer className="border-t bg-white">
+            <div className="max-w-6xl mx-auto px-4 py-6 text-xs text-slate-600">
+              本頁為教學用途之互動式網頁，內容依據課程文件整理。版面與題目可依授課情境微調。
+            </div>
+          </footer>
+        </div>
+      );
+    }
+
+    function QuestionCard({ q, idx, val, setAnswer }) {
+      const isSingle = q.type === "single" || q.type === "truefalse";
+      return (
+        <article className="bg-white border rounded-2xl p-4">
+          <div className="mb-2 flex items-center gap-2">
+            <span className="text-xs px-2 py-0.5 rounded-full border" style={{ color: PRIMARY, borderColor: PRIMARY }}>{q.theme}</span>
+            <span className="text-xs text-slate-500">#{idx + 1}</span>
+          </div>
+          <h4 className="font-medium mb-3">{q.question}</h4>
+
+          {isSingle && (
+            <div className="space-y-2">
+              {q.options.map((opt) => {
+                const selected = val === opt;
+                return (
+                  <label key={opt}
+                         className={"flex items-start gap-2 p-2 border rounded-xl cursor-pointer hover:bg-slate-50 " + (selected ? "bg-[#fff1f1]" : "")}
+                         style={selected ? { borderColor: PRIMARY } : {}}>
+                    <input type="radio" name={q.id} className="mt-1" checked={selected} onChange={() => setAnswer(q.id, opt)} />
+                    <span>{opt}</span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+
+          {q.type === "multi" && (
+            <div className="space-y-2">
+              {q.options.map((opt) => {
+                const picked = new Set((val || "").split("||")).has(opt);
+                return (
+                  <label key={opt}
+                         className={"flex items-start gap-2 p-2 border rounded-xl cursor-pointer hover:bg-slate-50 " + (picked ? "bg-[#fff1f1]" : "")}
+                         style={picked ? { borderColor: PRIMARY } : {}}>
+                    <input type="checkbox" className="mt-1" checked={picked}
+                           onChange={(e) => {
+                             const curr = new Set((val || "").split("||").filter(Boolean));
+                             if (e.target.checked) curr.add(opt); else curr.delete(opt);
+                             setAnswer(q.id, [...curr].join("||"));
+                           }} />
+                    <span>{opt}</span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+
+          {q.type === "blank" && (
+            <div className="space-y-2">
+              <input type="text" placeholder="請依序輸入，用逗號分隔（例：A,B）"
+                     className="w-full border rounded-xl p-2"
+                     value={val || ""} onChange={(e) => setAnswer(q.id, e.target.value)} />
+            </div>
+          )}
+
+          {q.type === "order" && (
+            <OrderDnd items={q.orderItems} value={val || ""} onChange={(v) => setAnswer(q.id, v)} />
+          )}
+
+          {q.type === "match" && (
+            <MatchBlock pairs={q.pairs} value={val || ""} onChange={(v) => setAnswer(q.id, v)} />
+          )}
+
+          <Feedback q={q} value={val} />
+        </article>
+      );
+    }
+
+    function Feedback({ q, value }) {
+      if (!value) return null;
+      const correct = (() => {
+        if (q.type === "single" || q.type === "truefalse") return value === q.answer;
+        if (q.type === "multi") {
+          const correct = new Set(q.answerMulti);
+          const picked = new Set((value || "").split("||").filter(Boolean));
+          return picked.size === correct.size && [...picked].every((x) => correct.has(x));
+        }
+        if (q.type === "blank") {
+          const accept = q.answer.split(",").map((t) => t.trim());
+          const normalized = (value || "").replaceAll("，", ",").trim();
+          const parts = normalized.split(",").map((t) => t.trim());
+          return parts.length === accept.length && parts.every((p, i) => p && accept[i].includes(p));
+        }
+        if (q.type === "order") return value === q.answerOrder.join(" > ");
+        if (q.type === "match") {
+          try { const obj = JSON.parse(value || "{}"); return q.pairs.every((p) => obj[p.left] === p.right); }
+          catch { return false; }
+        }
+        return false;
+      })();
+
+      return (
+        <div className={"mt-3 text-sm p-3 rounded-xl border " + (correct ? "bg-[#f2fff2] border-emerald-200 text-emerald-700" : "bg-[#fff1f1] border-[#ffd0d0] text-rose-700")}
+             style={{ borderColor: correct ? "#34d399" : "#ffd0d0" }}>
+          {correct ? "答對了！" : "尚未正確。"} 提示：{q.hint}
+        </div>
+      );
+    }
+
+    function OrderDnd({ items, value, onChange }) {
+      const [order, setOrder] = React.useState(items);
+      const [dragIndex, setDragIndex] = React.useState(null);
+
+      function onDragStart(i) { setDragIndex(i); }
+      function onDragOver(e, i) {
+        e.preventDefault();
+        if (dragIndex === null || dragIndex === i) return;
+        const next = [...order];
+        const [moved] = next.splice(dragIndex, 1);
+        next.splice(i, 0, moved);
+        setDragIndex(i);
+        setOrder(next);
+        onChange(next.join(" > "));
+      }
+      function onDragEnd() { setDragIndex(null); }
+
+      return (
+        <div className="space-y-2">
+          {order.map((it, i) => (
+            <div key={it}
+                 className="flex items-center justify-between border rounded-xl px-3 py-2 bg-white select-none"
+                 draggable
+                 onDragStart={() => onDragStart(i)}
+                 onDragOver={(e) => onDragOver(e, i)}
+                 onDragEnd={onDragEnd}
+                 style={dragIndex === i ? { borderColor: PRIMARY, background: "#fff6f6" } : {}}>
+              <span className="text-sm">{it}</span>
+              <span className="text-xs text-slate-500">拖放排序</span>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    function MatchBlock({ pairs, value, onChange }) {
+      const lefts = pairs.map((p) => p.left);
+      const rights = pairs.map((p) => p.right);
+      const [map, setMap] = React.useState(() => {
+        try { return JSON.parse(value || "{}"); } catch { return {}; }
+      });
+
+      function setPair(l, r) {
+        const next = { ...map, [l]: r };
+        setMap(next);
+        onChange(JSON.stringify(next));
+      }
+
+      return (
+        <div className="space-y-3">
+          {lefts.map((l) => (
+            <div key={l} className="flex items-center gap-2">
+              <span className="text-sm min-w-36">{l}</span>
+              <select className="flex-1 border rounded-xl p-2" value={map[l] || ""} onChange={(e) => setPair(l, e.target.value)}>
+                <option value="" disabled>選擇對應說明</option>
+                {rights.map((r) => (<option key={r} value={r}>{r}</option>))}
+              </select>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    function BlindSpotReport({ questions, answers }) {
+      const wrongByTheme = {};
+      const totalByTheme = {};
+
+      questions.forEach((q) => {
+        totalByTheme[q.theme] = (totalByTheme[q.theme] || 0) + 1;
+        const val = answers[q.id];
+        let correct = false;
+        if (!val) correct = false;
+        else if (q.type === "single" || q.type === "truefalse") correct = val === q.answer;
+        else if (q.type === "multi") {
+          const correctSet = new Set(q.answerMulti);
+          const picked = new Set((val || "").split("||").filter(Boolean));
+          correct = picked.size === correctSet.size && [...picked].every((x) => correctSet.has(x));
+        } else if (q.type === "blank") {
+          const accept = q.answer.split(",").map((t) => t.trim());
+          const parts = (val || "").replaceAll("，", ",").split(",").map((t) => t.trim());
+          correct = parts.length === accept.length && parts.every((p, i) => p && accept[i].includes(p));
+        } else if (q.type === "order") correct = val === q.answerOrder.join(" > ");
+        else if (q.type === "match") {
+          try { const obj = JSON.parse(val || "{}"); correct = q.pairs.every((p) => obj[p.left] === p.right); }
+          catch { correct = false; }
+        }
+        if (!correct) wrongByTheme[q.theme] = (wrongByTheme[q.theme] || 0) + 1;
+      });
+
+      const items = Object.keys(totalByTheme).map((k) => ({ theme: k, wrong: wrongByTheme[k] || 0, total: totalByTheme[k] }));
+
+      return (
+        <div className="mt-6">
+          <h3 className="text-lg font-semibold mb-2">盲點雷達</h3>
+          <div className="grid md:grid-cols-2 gap-3">
+            {items.map((it) => (
+              <div key={it.theme} className="border rounded-2xl p-3 bg-white">
+                <div className="flex items-center justify-between">
+                  <div className="font-medium">{it.theme}</div>
+                  <div className="text-sm text-slate-600">錯誤 {it.wrong} / {it.total}</div>
+                </div>
+                <div className="w-full h-2 bg-[#f3f4f6] rounded mt-2">
+                  <div className="h-2 rounded" style={{ width: ((it.wrong / it.total) * 100) + "%", backgroundColor: PRIMARY }} />
+                </div>
+                <ul className="mt-2 text-sm text-slate-700 list-disc pl-5">
+                  {it.theme.includes("團隊") && <li>建立內部截止日，避免最後一刻覆寫團隊區。</li>}
+                  {it.theme.includes("市場") && <li>同時檢視價格、行銷與品質；預售彼此影響。</li>}
+                  {it.theme.includes("營運") && <li>短期波動用彈性人力；擴建有時滯，品質=設施+人員。</li>}
+                  {it.theme.includes("財務") && <li>信用條件影響應收；成長與槓桿需平衡。</li>}
+                  {it.theme.includes("解讀") && <li>建議順序：Market → Income → BS → Cash flow。</li>}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<CesimInteractive />);
+  </script>
+</body>
+</html>
